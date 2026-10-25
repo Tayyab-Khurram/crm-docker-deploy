@@ -11,14 +11,13 @@ services:
       - db-data:/var/lib/postgresql/data/pgdata
     restart: always
 
-
   odoo:
-    image: odoo:18
+    build: .
+    image: crm-odoo:18
     container_name: odoo
     depends_on:
       - db
-    ports:
-      - "8069:8069"
+    command: odoo --proxy-mode
     environment:
       - HOST=db
       - USER=${POSTGRES_USER}
@@ -27,22 +26,21 @@ services:
       - odoo-data:/var/lib/odoo
     restart: always
 
-
   caddy:
     image: caddy:2
-    environment:
-      - DOMAIN=${DOMAIN}
+    restart: always
     depends_on:
       - odoo
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
+    environment:
+      - DOMAIN=${DOMAIN}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile
       - caddy_data:/data
       - caddy_config:/config
-    restart: always
 
 volumes:
   db-data:
