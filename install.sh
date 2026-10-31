@@ -38,15 +38,36 @@ set_var() {
 }
 
 # ---------------------------------------------------------------- 1. .env
+# A value that is empty or still looks like a template placeholder, e.g. <your_postgres_db_name_here>
+is_placeholder() {
+  case "$1" in
+    ""|*"<"*|*">"*|*your_*|*replace*|*change_me*|*changeme*|*"..."*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 log "Step 1/6: configuration (.env)"
 if [ ! -f .env ]; then
   [ -f .env.example ] || die ".env.example is missing, cannot create .env."
   cp .env.example .env
-  set_var POSTGRES_PASSWORD "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-  echo "Created .env from .env.example with a random database password."
+  echo "Created .env from .env.example."
 fi
 
 sed -i 's/\r$//' .env   # strip Windows line endings if the file was edited on Windows
+if [ -s .env ] && [ -n "$(tail -c1 .env)" ]; then echo >> .env; fi   # make sure the last line ends with a newline
+
+# Fill in anything the template left as a placeholder (safe to re-run: real values are never touched)
+for pair in "POSTGRES_DB=postgres" "POSTGRES_USER=odoo"; do
+  key="${pair%%=*}"; default="${pair#*=}"
+  if is_placeholder "$(get_var "$key")"; then
+    set_var "$key" "$default"
+    echo "Set $key=$default (the template had no real value)."
+  fi
+done
+if is_placeholder "$(get_var POSTGRES_PASSWORD)"; then
+  set_var POSTGRES_PASSWORD "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  echo "Generated a random database password."
+fi
 
 DOMAIN="${1:-$(get_var DOMAIN)}"
 if [ -z "$DOMAIN" ] && [ -t 0 ]; then
@@ -60,7 +81,11 @@ set_var DOMAIN "$DOMAIN"
 chmod 600 .env
 
 for v in POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD DOMAIN; do
-  [ -n "$(get_var "$v")" ] || die "$v is empty in .env"
+  val="$(get_var "$v")"
+  [ -n "$val" ] || die "$v is empty in .env"
+  case "$val" in
+    *"<"*|*">"*|*" "*|*"'"*|*'"'*) die "$v in .env contains characters that are not allowed (spaces, quotes, < or >)." ;;
+  esac
 done
 echo ".env is complete (domain: $DOMAIN)."
 
@@ -149,5 +174,10 @@ else
   warn "The stack is running but https://$DOMAIN is not answering yet."
   echo "Look at:  $DC logs caddy   (certificate problems, usually DNS or ports 80/443)"
   echo "     and: $DC logs odoo    (application errors)"
+  echo "If you changed POSTGRES_* in .env after the first start, the old database volume still holds the old values."
+  echo "Remove the database volumes, then run this script again:"
+  echo "  $DC down"
+  echo "  $SUDO docker volume ls            # note the names ending in _db-data and _odoo-data"
+  echo "  $SUDO docker volume rm <those two names>"
   exit 1
 fi
