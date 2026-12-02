@@ -1,5 +1,10 @@
 # CRM deployment — hand-over notes
 
+## Client's Description
+<img width="1043" height="911" alt="image" src="https://github.com/user-attachments/assets/7e420e3f-1f4c-4782-aba8-9fa3753662de" />
+
+### Have a look at the project here: https://www.freelancer.com/projects/docker/Dockerized-CRM-Server-Setup/details
+
 One command takes a fresh Linux server to a CRM running over HTTPS, with Let's Encrypt
 certificates that renew themselves and no secret hard-coded anywhere.
 
